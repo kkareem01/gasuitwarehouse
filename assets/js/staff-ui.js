@@ -251,12 +251,27 @@
     if (message) box.scrollIntoView({ block: 'nearest' });
   }
 
+  /* Only the fields that differ, looking one level into objects (answers). */
+  function changedFields(before, after) {
+    return Object.fromEntries(Object.entries(after).flatMap(([key, value]) => {
+      if (value && typeof value === 'object') {
+        const inner = changedFields(before[key] || {}, value);
+        return Object.keys(inner).length ? [[key, inner]] : [];
+      }
+      return value === before[key] ? [] : [[key, value]];
+    }));
+  }
+
   /* Wires one <dialog> form: closing, unsaved-changes check, and saving.
+     `read` returns the form's values. onSave gets them all, plus just the
+     ones that changed since it opened: edits send only those, so two people
+     in the same record don't wipe out each other's work.
      onSave throws to keep the dialog open and show the message. */
-  function formDialog(dialog, { onSave, onDelete }) {
+  function formDialog(dialog, { read, onSave, onDelete }) {
     const form = dialog.querySelector('form');
     const saveBtn = form.querySelector('[type="submit"]');
     let dirty = false;
+    let opened = {};
 
     async function tryClose() {
       if (dirty && !(await confirmDialog({
@@ -284,7 +299,10 @@
     form.addEventListener('input', () => { dirty = true; });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!saveBtn.disabled) run(saveBtn, 'Saving…', onSave);
+      if (!saveBtn.disabled) run(saveBtn, 'Saving…', () => {
+        const fields = read();
+        return onSave(fields, changedFields(opened, fields));
+      });
     });
     dialog.addEventListener('cancel', (e) => { e.preventDefault(); tryClose(); });
     dialog.addEventListener('click', (e) => {
@@ -301,6 +319,7 @@
       markDirty: () => { dirty = true; },
       open() {
         dirty = false;
+        opened = read();
         setFormError(form, '');
         dialog.showModal();
         form.querySelector('.sheet__body').scrollTop = 0;

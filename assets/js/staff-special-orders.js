@@ -47,10 +47,13 @@
 
   const dialog = $r('order-dialog');
   const sheet = UI.formDialog(dialog, {
-    async onSave() {
-      const f = sheet.form.elements;
-      const fields = Object.fromEntries(FIELDS.map((name) => [name, f[name].value.trim()]));
-      if (editing) await api('/api/admin/special-order-edit', { body: { ...fields, id: editing.id } });
+    read() {
+      const f = dialog.querySelector('form').elements;
+      return Object.fromEntries(FIELDS.map((name) => [name, f[name].value.trim()]));
+    },
+    async onSave(fields, changed) {
+      if (editing && !Object.keys(changed).length) return;
+      if (editing) await api('/api/admin/special-order-edit', { body: { ...changed, id: editing.id } });
       else await api('/api/admin/special-order-create', { body: fields });
       toast(editing ? 'Order saved' : 'Special order added');
       refresh();

@@ -84,18 +84,21 @@
   }
 
   const sheet = UI.formDialog(dialog, {
-    async onSave() {
-      const f = sheet.form.elements;
-      const fields = {
+    read() {
+      const f = dialog.querySelector('form').elements;
+      return {
         firstName: f.firstName.value, lastName: f.lastName.value,
         phone: f.phone.value, email: f.email.value.trim(),
         slotDate: f.slotDate.value, slotTime: f.slotTime.value,
         smsConsent: f.smsConsent.checked,
         answers: readAnswers(),
       };
+    },
+    async onSave(fields, changed) {
+      if (editing && !Object.keys(changed).length) return;
       if (!fields.slotDate || !fields.slotTime) throw new Error('Pick a date and a time.');
-      if (editing) await api('/api/admin/booking-edit', { body: { ...fields, id: editing.id } });
-      else await api('/api/admin/booking-create', { body: { ...fields, audience: f.audience.value } });
+      if (editing) await api('/api/admin/booking-edit', { body: { ...changed, id: editing.id } });
+      else await api('/api/admin/booking-create', { body: { ...fields, audience: sheet.form.elements.audience.value } });
       toast(editing ? 'Appointment saved' : `Appointment added for ${UI.fmtDate(fields.slotDate)}, ${UI.fmtTime(fields.slotTime)}`);
       refresh();
     },
@@ -136,15 +139,18 @@
   // --- sale ---------------------------------------------------------------------
 
   const saleSheet = UI.formDialog($r('sale-dialog'), {
-    async onSave() {
-      const f = saleSheet.form.elements;
-      const raw = f.amount.value.replace(/[$,\s]/g, '');
+    read() {
+      const f = $r('sale-dialog').querySelector('form').elements;
+      return { amount: f.amount.value, notes: f.notes.value.trim() };
+    },
+    async onSave({ amount, notes }) {
+      const raw = amount.replace(/[$,\s]/g, '');
       const dollars = Number(raw);
       if (raw === '' || !Number.isFinite(dollars) || dollars < 0 || dollars > MAX_SALE_DOLLARS) {
         throw new Error('Enter a dollar amount between 0 and 50,000.');
       }
       const amountCents = Math.round(dollars * 100);
-      await api('/api/admin/booking-sale', { body: { id: selling.id, amountCents, notes: f.notes.value.trim() } });
+      await api('/api/admin/booking-sale', { body: { id: selling.id, amountCents, notes } });
       toast(amountCents === 0 ? 'Recorded: no purchase' : `Sale recorded: ${UI.money(amountCents)}`);
       refresh();
     },

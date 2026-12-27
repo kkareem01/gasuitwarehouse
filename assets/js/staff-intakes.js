@@ -47,20 +47,21 @@
 
   const dialog = $r('intake-dialog');
   const sheet = UI.formDialog(dialog, {
-    async onSave() {
-      const f = sheet.form.elements;
+    read() {
+      const f = dialog.querySelector('form').elements;
       const picked = Array.from(dialog.querySelectorAll('.chip[aria-pressed="true"]')).map((c) => c.dataset.chip);
-      await api('/api/admin/intake-edit', {
-        body: {
-          id: editing.id,
-          firstName: f.firstName.value, lastName: f.lastName.value,
-          phone: f.phone.value, email: f.email.value,
-          ticketNumber: f.ticketNumber.value,
-          tailoringNotes: [...picked, ...splitNotes(f.otherTailoring.value)].join(', '),
-          needByDate: f.needByDate.value,
-          additionalNotes: f.additionalNotes.value,
-        },
-      });
+      return {
+        firstName: f.firstName.value, lastName: f.lastName.value,
+        phone: f.phone.value, email: f.email.value,
+        ticketNumber: f.ticketNumber.value,
+        tailoringNotes: [...picked, ...splitNotes(f.otherTailoring.value)].join(', '),
+        needByDate: f.needByDate.value,
+        additionalNotes: f.additionalNotes.value,
+      };
+    },
+    async onSave(fields, changed) {
+      if (!Object.keys(changed).length) return;
+      await api('/api/admin/intake-edit', { body: { ...changed, id: editing.id } });
       toast('Intake saved');
       refresh();
     },
