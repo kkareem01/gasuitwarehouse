@@ -259,3 +259,34 @@ test('new endpoints require staff sign-in', async () => {
     assert.equal((await call(h, url)).out.status, 200);
   }
 });
+
+test('month to date compares the same number of days, and never runs past a short month', async () => {
+  const { getMonthToDate } = await import('../lib/sales-store.mjs');
+  const { recordBookingSale } = await import('../lib/sales-store.mjs');
+  const sale = async (date, time, amountCents) => {
+    const made = await booking(date, time, { phone: '(404) 555-7788' });
+    await recordBookingSale(made.id, { amountCents, notes: '' });
+  };
+  await sale('2031-03-05', '10:00', 10000);
+  await sale('2031-03-20', '10:00', 99900); // later than "today": not counted yet
+  await sale('2031-02-05', '10:00', 20000);
+  await sale('2031-02-06', '10:00', 40000);
+  await sale('2031-02-25', '10:00', 77700); // after the 10th: not a fair comparison
+
+  const stats = await getMonthToDate('2031-03-10');
+  assert.deepEqual(stats.thisMonth, { customers: 1, revenueCents: 10000, aovCents: 10000 });
+  assert.deepEqual(stats.lastMonth, { customers: 2, revenueCents: 60000, aovCents: 30000 });
+  assert.equal(stats.lastMonthThrough, '2031-02-10');
+
+  const end = await getMonthToDate('2031-03-31');
+  assert.equal(end.lastMonthThrough, '2031-02-28');
+  assert.equal(end.lastMonth.customers, 3);
+  assert.equal((await getMonthToDate('2031-01-15')).lastMonthThrough, '2030-12-15');
+});
+
+test('revenue stats say whether Google Ads is connected', async () => {
+  const { handleAdminRevenueStats } = await import('../lib/handlers-sales.mjs');
+  const r = await call(handleAdminRevenueStats, '/api/admin/revenue-stats?months=12');
+  assert.equal(r.json.adsConnected, false);
+  assert.ok(r.json.monthToDate.lastMonthThrough);
+});

@@ -14,7 +14,7 @@
   const LOGIN_ID = 'gasw-staff-login';
 
   const LOGIN_ERRORS = {
-    expired: 'Session expired. Enter the staff password again.',
+    expired: 'Enter the staff password again to carry on.',
     BAD_PASSWORD: 'Wrong password. Try again.',
     TOO_MANY_ATTEMPTS: 'Too many tries. Wait a few minutes and try again.',
     PASSWORD_NOT_CONFIGURED: 'No staff password is set on the server yet (STAFF_PASSWORD).',
@@ -36,8 +36,10 @@
   function buildLogin() {
     const existing = document.getElementById(LOGIN_ID);
     if (existing) return existing;
-    const el = document.createElement('div');
+    // A dialog, so it can sit above a half-filled form without closing it.
+    const el = document.createElement('dialog');
     el.id = LOGIN_ID;
+    el.setAttribute('aria-label', 'Staff sign in');
     el.innerHTML = `
       <form novalidate>
         <h1>GA Suit Warehouse</h1>
@@ -50,6 +52,7 @@
         <button type="submit" class="btn btn-primary">Sign in</button>
       </form>`;
     document.body.appendChild(el);
+    el.addEventListener('cancel', (e) => e.preventDefault());
     el.querySelector('form').addEventListener('submit', (e) => {
       e.preventDefault();
       submitLogin(el);
@@ -64,10 +67,9 @@
   }
 
   function showLogin({ configured = true, reason = '' } = {}) {
-    document.querySelectorAll('dialog[open]').forEach((d) => d.close());
     document.documentElement.classList.add(LOCK_CLASS);
     const el = buildLogin();
-    el.hidden = false;
+    if (!el.open) el.showModal();
     setLoginError(el, configured ? LOGIN_ERRORS[reason] : LOGIN_ERRORS.PASSWORD_NOT_CONFIGURED);
     el.querySelector('input').focus();
   }
@@ -89,7 +91,16 @@
       });
       const j = await res.json().catch(() => ({}));
       if (res.ok && j.ok) {
-        // Reload so every module runs its first load with the cookie.
+        // Someone was mid-form when the sign-in ran out: hand it back as it was.
+        if (document.querySelector(`dialog[open]:not(#${LOGIN_ID})`)) {
+          input.value = '';
+          btn.disabled = false;
+          btn.textContent = 'Sign in';
+          document.documentElement.classList.remove(LOCK_CLASS);
+          el.close();
+          return undefined;
+        }
+        // Otherwise reload so every module runs its first load with the cookie.
         window.location.reload();
         return undefined;
       }
@@ -103,6 +114,23 @@
     return undefined;
   }
 
+  /* The portal could not reach the server, which is not the same as being
+     signed out: say so, and try again as soon as the connection is back. */
+  function showOffline() {
+    const el = document.createElement('div');
+    el.id = LOGIN_ID;
+    el.innerHTML = `
+      <main>
+        <h1>No connection</h1>
+        <p>The staff portal could not be reached. You are still signed in. Check the Wi-Fi, then try again.</p>
+        <button type="button" class="btn btn-primary">Try again</button>
+      </main>`;
+    document.body.appendChild(el);
+    const retry = () => window.location.reload();
+    el.querySelector('button').addEventListener('click', retry);
+    window.addEventListener('online', retry);
+  }
+
   async function logout() {
     clearToken();
     try {
@@ -112,13 +140,15 @@
   }
 
   async function guardPage() {
-    let state = { authed: false, configured: true };
+    let state = null;
     try {
       const res = await authedFetch('/api/admin/session');
-      const j = await res.json().catch(() => ({}));
-      if (j && j.ok) state = { authed: Boolean(j.authed), configured: j.configured !== false };
-    } catch (_) {
-      // Network failure: treat as signed out rather than showing the page.
+      const j = await res.json();
+      if (j.ok) state = { authed: Boolean(j.authed), configured: j.configured !== false };
+    } catch (_) { /* unreachable, handled below */ }
+    if (!state) {
+      showOffline();
+      return false;
     }
     if (state.authed) document.documentElement.classList.remove(LOCK_CLASS);
     else showLogin({ configured: state.configured });

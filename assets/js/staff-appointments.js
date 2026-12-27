@@ -38,7 +38,7 @@
     const rows = (QUESTIONS[b.audience] || [])
       .map(([key, label]) => [key, label, String(b.answers?.[key] ?? '').trim()])
       .filter(([, , value]) => value)
-      .map(([key, label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(key === 'eventDate' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? UI.fmtDate(value) : value)}</dd></div>`);
+      .map(([key, label, value]) => `<div><dt>${esc(label)}</dt><dd>${key === 'eventDate' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? esc(UI.fmtDate(value)) : L.clip(value, b.id)}</dd></div>`);
     return rows.length ? `<dl>${rows.join('')}</dl>` : '';
   }
 
@@ -187,5 +187,5 @@
 
   document.querySelectorAll('[data-action="new-appointment"]').forEach((b) => b.addEventListener('click', () => open(null)));
 
-  window.GASWRecords = { ...window.GASWRecords, bookings: { renderRow, openEdit: open, openSale, afterStatus, changeStatus: list.changeStatus, typeOf, label: (b) => STATUSES.find((s) => s.value === b.staffStatus)?.label || b.staffStatus } };
+  window.GASWRecords = { ...window.GASWRecords, bookings: { renderRow, openEdit: open, openSale, afterStatus, changeStatus: list.changeStatus, statusOf: list.statusOf, typeOf, label: (b) => STATUSES.find((s) => s.value === b.staffStatus)?.label || b.staffStatus } };
 })();

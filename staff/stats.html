@@ -20,7 +20,7 @@
   <main class="page">
     <div class="view-head"><div><h1>Stats</h1><p>Sales recorded on booked appointments, and what the ads cost</p></div></div>
 
-    <div class="tiles" data-region="tiles"></div>
+    <div class="tiles" data-region="tiles"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
 
     <section class="card">
       <h2>Sales and ad spend by month</h2>
@@ -31,9 +31,9 @@
 
     <section class="card">
       <h2>Month by month</h2>
-      <p>Ad spend syncs from Google Ads every night. Type over a month to use your own figure; that month stops syncing until you switch it back. Sales include every booked appointment, not only customers who came from ads.</p>
+      <p data-region="spend-help"></p>
       <div class="sync">
-        <button type="button" class="btn" data-region="sync-btn">Sync from Google Ads</button>
+        <button type="button" class="btn" data-region="sync-btn" hidden>Update from Google Ads</button>
         <span data-region="sync-status" role="status"></span>
       </div>
       <div class="months">

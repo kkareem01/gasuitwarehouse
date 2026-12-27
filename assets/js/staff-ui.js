@@ -4,6 +4,7 @@
 (function () {
   const BADGE_POLL_MS = 60000;
   const TOAST_MS = 5000;
+  const TOAST_TICK_MS = 500;
 
   const ERROR_TEXT = {
     SLOT_TAKEN: 'That date and time is already booked. Pick another time.',
@@ -12,7 +13,7 @@
     ALREADY_SENT: 'A notice was already sent.',
     NOT_READY: 'Change the status first, then send the notice.',
     NO_CONTACT: 'There is no phone or email on file.',
-    UNAUTHORIZED: 'Sign in again to continue.',
+    UNAUTHORIZED: 'You were signed out. Sign in, then try that again.',
     INVALID_AMOUNT: 'Enter a dollar amount between 0 and 50,000.',
   };
 
@@ -21,7 +22,7 @@
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
     text: '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-    person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     refresh: '<path d="M20 11a8 8 0 1 0-2 6"/><path d="M20 4v7h-7"/>',
     download: '<path d="M12 4v11m-5-5 5 5 5-5M4 20h16"/>',
@@ -96,9 +97,10 @@
     return `${Math.floor(mins / 1440)}d ago`;
   }
 
-  function money(cents) {
+  /* `rounded` drops the cents, for totals where they are only noise. */
+  function money(cents, { rounded = false } = {}) {
     if (cents == null) return null;
-    const whole = cents % 100 === 0;
+    const whole = rounded || cents % 100 === 0;
     return (cents / 100).toLocaleString('en-US', {
       style: 'currency', currency: 'USD',
       minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2,
@@ -108,6 +110,24 @@
   const fullName = (p) => `${p?.firstName || ''} ${p?.lastName || ''}`.trim();
 
   // --- API -------------------------------------------------------------------
+
+  let lastReached = new Date();
+
+  /* A bar under the tabs while the server can't be reached, so nobody works
+     from an old list without knowing it. */
+  function setOnline(online) {
+    const bar = $r('offline');
+    if (online) {
+      lastReached = new Date();
+      if (bar.hidden) return;
+      bar.hidden = true;
+      bar.textContent = '';
+      document.dispatchEvent(new CustomEvent('gasw:online'));
+    } else if (bar.hidden) {
+      bar.textContent = `No connection. Showing what was loaded at ${lastReached.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. Changes won’t save until it’s back.`;
+      bar.hidden = false;
+    }
+  }
 
   /* Returns the parsed body, or throws an Error whose message staff can read. */
   async function api(path, { body, silent = false } = {}) {
@@ -122,8 +142,10 @@
         } : {}),
       });
     } catch (_) {
+      setOnline(false);
       throw new Error('No connection. Check the Wi-Fi and try again.');
     }
+    setOnline(true);
     const j = await res.json().catch(() => ({}));
     if (res.ok && j.ok) return j;
     const detail = j.error === 'SEND_FAILED' ? (j.sms?.error || j.email?.error) : '';
@@ -167,11 +189,19 @@
       + `<button type="button" aria-label="Dismiss">${icon('close')}</button>`;
     host.replaceChildren(el);
     const remove = () => el.remove();
-    const timer = setTimeout(remove, action || error ? TOAST_MS * 1.6 : TOAST_MS);
+    // Wait while a dialog covers the message, so "Undo" is still there after it.
+    let left = action || error ? TOAST_MS * 1.6 : TOAST_MS;
+    const timer = setInterval(() => {
+      if (document.querySelector('dialog[open]')) return;
+      left -= TOAST_TICK_MS;
+      if (left > 0) return;
+      clearInterval(timer);
+      remove();
+    }, TOAST_TICK_MS);
     el.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      clearTimeout(timer);
+      clearInterval(timer);
       remove();
       if (btn.classList.contains('toast__action')) onAction?.();
     });
@@ -303,7 +333,7 @@
 
   /* Opens the customer panel; records with no contact are found by their ID. */
   function historyButton({ phone, email }, id, name) {
-    return `<button type="button" class="contact__icon" data-customer="${esc(phone || email || id)}" aria-label="See everything for ${esc(name || 'this customer')}" title="Customer history">${icon('person')}</button>`;
+    return `<button type="button" class="contact__icon history-btn" data-customer="${esc(phone || email || id)}" aria-label="History for ${esc(name || 'this customer')}" title="Customer history">${icon('history')}<span>History</span></button>`;
   }
 
   async function copyText(text) {
@@ -340,7 +370,8 @@
       </div>
       <nav class="tabs" aria-label="Staff portal">
         ${TABS.map((t) => `<a class="tab" href="${t.href}" data-tab="${t.id}">${t.label}${t.id === 'appointments' ? '<span class="tab__badge" data-region="badge" hidden></span>' : ''}</a>`).join('')}
-      </nav>`;
+      </nav>
+      <div class="offline" data-region="offline" role="status" hidden></div>`;
     if (document.body.dataset.page) setActiveTab(document.body.dataset.page);
   }
 
@@ -390,6 +421,8 @@
   pollBadge();
   setInterval(pollBadge, BADGE_POLL_MS);
   document.addEventListener('visibilitychange', pollBadge);
+  window.addEventListener('offline', () => setOnline(false));
+  window.addEventListener('online', pollBadge);
 
   window.GASWUI = {
     $r, esc, icon, api, toast, confirmDialog, formDialog, downloadCsv, contactHtml, historyButton,

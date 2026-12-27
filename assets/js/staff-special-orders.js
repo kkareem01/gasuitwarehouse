@@ -27,7 +27,7 @@
         <div class="what">
           ${mixed ? '<div class="muted">Special order</div>' : ''}
           <div class="what__title">${esc(itemTitle(r))}</div>
-          ${notes ? `<div class="what__note">${esc(notes)}</div>` : ''}
+          ${notes ? `<div class="what__note">${L.clip(notes, r.id)}</div>` : ''}
         </div>
         ${L.whenHtml(r.needByDate, { done })}
         <div class="controls">
@@ -98,5 +98,5 @@
 
   document.querySelector('[data-action="new-order"]').addEventListener('click', () => open(null));
 
-  window.GASWRecords = { ...window.GASWRecords, orders: { renderRow, openEdit: open, notify, changeStatus: list.changeStatus, itemTitle, label: (r) => STATUSES.find((s) => s.value === r.orderStatus)?.label } };
+  window.GASWRecords = { ...window.GASWRecords, orders: { renderRow, openEdit: open, notify, changeStatus: list.changeStatus, statusOf: list.statusOf, itemTitle, label: (r) => STATUSES.find((s) => s.value === r.orderStatus)?.label } };
 })();

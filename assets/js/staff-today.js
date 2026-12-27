@@ -67,9 +67,8 @@
     if (!select) return;
     const { type, record } = records.get(select.dataset.statusFor);
     const next = select.value;
-    select.blur();
-    if (await R[type].changeStatus(record, next)) R[type].afterStatus?.(record, next);
-    else load();
+    const ok = await window.GASWList.saveFromSelect(select, R[type].statusOf(record), () => R[type].changeStatus(record, next));
+    if (ok) R[type].afterStatus?.(record, next);
   });
 
   // --- tabs ----------------------------------------------------------------
@@ -102,7 +101,7 @@
 
   const visible = () => !panel.hidden && !document.hidden && loaded;
   setInterval(() => visible() && load({ quiet: true }), REFRESH_MS);
-  document.addEventListener('visibilitychange', () => visible() && load({ quiet: true }));
+  ['visibilitychange', 'gasw:online'].forEach((name) => document.addEventListener(name, () => visible() && load({ quiet: true })));
   document.addEventListener('gasw:changed', () => !panel.hidden && load());
   window.addEventListener('hashchange', route);
   // Loaded last, once every tab and the customer panel are ready.

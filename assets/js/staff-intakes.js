@@ -27,7 +27,7 @@
         <div class="what">
           ${mixed ? '<div class="muted">Tailoring</div>' : ''}
           <div class="what__title">${esc(r.tailoringNotes)}</div>
-          ${r.additionalNotes ? `<div class="what__note">${esc(r.additionalNotes)}</div>` : ''}
+          ${r.additionalNotes ? `<div class="what__note">${L.clip(r.additionalNotes, r.id)}</div>` : ''}
         </div>
         ${L.whenHtml(r.needByDate, { done })}
         <div class="controls">
@@ -115,5 +115,5 @@
     document.dispatchEvent(new CustomEvent('gasw:changed'));
   }
 
-  window.GASWRecords = { ...window.GASWRecords, intakes: { renderRow, openEdit, notify, changeStatus: list.changeStatus, label: (r) => STATUSES.find((s) => s.value === r.tailorStatus)?.label } };
+  window.GASWRecords = { ...window.GASWRecords, intakes: { renderRow, openEdit, notify, changeStatus: list.changeStatus, statusOf: list.statusOf, label: (r) => STATUSES.find((s) => s.value === r.tailorStatus)?.label } };
 })();

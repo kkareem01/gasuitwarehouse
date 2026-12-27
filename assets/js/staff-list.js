@@ -6,6 +6,7 @@
   const { $r, esc, icon, api, toast } = UI;
   const PAGE_SIZE = 200;
   const REFRESH_MS = 60000;
+  const LONG_TEXT = 150;
 
   function statusSelect({ id, status, statuses, label }) {
     const known = statuses.some((s) => s.value === status);
@@ -15,6 +16,15 @@
     return `<select class="status" data-status-for="${esc(id)}" data-tone="${tone}" aria-label="Status for ${esc(label)}">
       ${legacy}${statuses.map((s) => `<option value="${s.value}"${s.value === status ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}
     </select>`;
+  }
+
+  /* One long note should not push every other customer off the screen. */
+  function clip(text, id) {
+    const s = String(text || '');
+    if (s.length <= LONG_TEXT) return esc(s);
+    const cut = s.slice(0, LONG_TEXT);
+    const atWord = cut.lastIndexOf(' ') > LONG_TEXT * 0.6 ? cut.slice(0, cut.lastIndexOf(' ')) : cut;
+    return `${esc(atWord)}… <button type="button" class="link-btn read-all" data-edit="${esc(id)}">Read all</button>`;
   }
 
   /* Need-by date for tailoring and orders. */
@@ -51,6 +61,22 @@
       </div>
       ${UI.contactHtml(contact, name)}
     </div>`;
+  }
+
+  /* Saves a status picked in a list. If it fails, the label goes back to what
+     is really stored, so the screen never claims a change that was not saved. */
+  async function saveFromSelect(select, before, save) {
+    select.blur();
+    select.disabled = true;
+    const ok = await save();
+    select.disabled = false;
+    if (!ok) select.value = before;
+    return ok;
+  }
+
+  /* Point out the row that just changed, if it is still in the list. */
+  function flash(root, id) {
+    root.querySelector(`[data-status-for="${CSS.escape(id)}"]`)?.closest('.row').classList.add('is-changed');
   }
 
   /* Notify cell shared by tailoring and special orders. */
@@ -102,7 +128,7 @@
    */
   function createList(cfg) {
     const panel = document.querySelector(`[data-panel="${cfg.view}"]`);
-    let state = { status: cfg.firstStatus, search: '', limit: PAGE_SIZE, records: [], loaded: false };
+    let state = { status: cfg.firstStatus, search: '', limit: PAGE_SIZE, records: [], hasMore: false, loaded: false };
     let requestId = 0;
     let debounce = null;
 
@@ -124,8 +150,8 @@
       ...extra,
     });
 
-    function render(hasMore) {
-      const { records, search, status } = state;
+    function render() {
+      const { records, search, status, hasMore } = state;
       const head = `<div class="rows-head ${cfg.headClass || ''}" aria-hidden="true">${cfg.columns.map((c) => (Array.isArray(c)
         ? `<span class="rows-head--split">${c.map((x) => `<span>${esc(x)}</span>`).join('')}</span>` : `<span>${esc(c)}</span>`)).join('')}</div>`;
       const note = search ? `<p class="list-note" role="status">${records.length}${hasMore ? '+' : ''} found for “${esc(search)}” in all statuses</p>` : '';
@@ -148,8 +174,8 @@
         // A slower, older answer must not replace a newer one, nor redraw
         // under someone who started typing meanwhile.
         if (mine !== requestId || (quiet && UI.isBusy())) return;
-        state = { ...state, records: j[cfg.key] || [], loaded: true };
-        render(j.hasMore);
+        state = { ...state, records: j[cfg.key] || [], hasMore: Boolean(j.hasMore), loaded: true };
+        render();
         Object.entries(j.counts || {}).forEach(([k, n]) => {
           const el = panel.querySelector(`[data-count="${k}"]`);
           if (el) el.textContent = n;
@@ -169,7 +195,7 @@
         await cfg.saveStatus(record.id, next);
       } catch (e) {
         toast(e.message, { error: true });
-        await load();
+        load({ quiet: true });
         return false;
       }
       const canUndo = undoable && cfg.statuses.some((s) => s.value === prev);
@@ -178,6 +204,7 @@
         onAction: () => changeStatus({ ...record, ...cfg.withStatus(next) }, prev, { undoable: false }),
       } : {});
       await load();
+      flash(body, record.id);
       document.dispatchEvent(new CustomEvent('gasw:changed'));
       return true;
     }
@@ -208,8 +235,8 @@
       if (!select) return;
       const record = find(select.dataset.statusFor);
       const next = select.value;
-      select.blur();
-      changeStatus(record, next).then((ok) => ok && cfg.afterStatus?.(record, next));
+      saveFromSelect(select, cfg.statusOf(record), () => changeStatus(record, next))
+        .then((ok) => ok && cfg.afterStatus?.(record, next));
     });
     panel.querySelector('.toolbar__search').addEventListener('input', (e) => {
       clearTimeout(debounce);
@@ -221,11 +248,11 @@
 
     const visible = () => !panel.hidden && !document.hidden;
     setInterval(() => visible() && load({ quiet: true }), REFRESH_MS);
-    document.addEventListener('visibilitychange', () => visible() && state.loaded && load({ quiet: true }));
+    ['visibilitychange', 'gasw:online'].forEach((name) => document.addEventListener(name, () => visible() && state.loaded && load({ quiet: true })));
     document.addEventListener('gasw:view', (e) => e.detail === cfg.view && load({ quiet: state.loaded }));
 
-    return { load, changeStatus };
+    return { load, changeStatus, statusOf: cfg.statusOf };
   }
 
-  window.GASWList = { createList, statusSelect, whenHtml, leadTimeHtml, urgencyClass, whoHtml, noticeHtml, sendNotice };
+  window.GASWList = { createList, clip, saveFromSelect, statusSelect, whenHtml, leadTimeHtml, urgencyClass, whoHtml, noticeHtml, sendNotice };
 })();
