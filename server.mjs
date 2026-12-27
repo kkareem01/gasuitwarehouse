@@ -34,6 +34,7 @@ import {
   handleCronNurtureDayOf,
   handleCronExpireCodes,
   handleCronRotateOffer,
+  handleCronSyncAdSpend,
   handleAdminLookupCode,
   handleAdminRedeem,
   handleAdminFunnelStats,
@@ -64,6 +65,7 @@ import {
   handleAdminRecordBookingSale,
   handleAdminListAdSpend,
   handleAdminSetAdSpend,
+  handleAdminSyncAdSpend,
   handleAdminRevenueStats,
   handleAdsConversionsFeed,
 } from './lib/handlers-sales.mjs';
@@ -181,6 +183,7 @@ const server = http.createServer(async (req, res) => {
       if (cronMethods && path === '/api/cron/nurture-dayof') return handleCronNurtureDayOf(req, res);
       if (cronMethods && path === '/api/cron/expire-codes')  return handleCronExpireCodes(req, res);
       if (cronMethods && path === '/api/cron/rotate-offer')  return handleCronRotateOffer(req, res);
+      if (cronMethods && path === '/api/cron/sync-ad-spend') return handleCronSyncAdSpend(req, res);
 
       if (req.method === 'POST' && path === '/api/admin/login')        return handleStaffLogin(req, res);
       if (req.method === 'POST' && path === '/api/admin/logout')       return handleStaffLogout(req, res);
@@ -209,6 +212,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && path === '/api/admin/booking-sale')    return handleAdminRecordBookingSale(req, res);
       if (req.method === 'GET'  && path === '/api/admin/ad-spend')        return handleAdminListAdSpend(req, res);
       if (req.method === 'POST' && path === '/api/admin/ad-spend-set')    return handleAdminSetAdSpend(req, res);
+      if (req.method === 'POST' && path === '/api/admin/ad-spend-sync')   return handleAdminSyncAdSpend(req, res);
       if (req.method === 'GET'  && path === '/api/admin/revenue-stats')   return handleAdminRevenueStats(req, res);
       if (req.method === 'GET'  && path === '/api/admin/ads-conversions') return handleAdsConversionsFeed(req, res);
 

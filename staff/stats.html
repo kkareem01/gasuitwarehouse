@@ -85,6 +85,30 @@
     .spend-cell button:hover:not(:disabled) { background: #C9A961; color: #0E1729; }
     .spend-cell button:disabled { opacity: 0.5; cursor: wait; }
     .rev-hint { color: #9CA3AF; font-size: 13px; margin: 4px 0 12px; }
+
+    /* Ad-spend provenance: synced from Google Ads vs typed over by hand. */
+    .spend-tag {
+      display: inline-block; margin-top: 3px;
+      font-size: 11px; letter-spacing: 0.02em;
+    }
+    .spend-tag.auto   { color: #6B7280; }
+    .spend-tag.manual { color: #C9A961; }
+    .spend-tag button {
+      padding: 0; margin-left: 6px; border: 0; background: none;
+      color: #9CA3AF; font-size: 11px; text-decoration: underline; cursor: pointer;
+    }
+    .spend-tag button:hover { color: #C9A961; }
+    .rev-sync {
+      display: flex; align-items: center; gap: 10px;
+      margin: 0 0 12px; font-size: 13px; color: #9CA3AF;
+    }
+    .rev-sync button {
+      padding: 6px 12px; background: transparent; color: #C9A961;
+      border: 1px solid #2A3654; border-radius: 4px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .rev-sync button:hover:not(:disabled) { border-color: #C9A961; }
+    .rev-sync button:disabled { opacity: 0.5; cursor: wait; }
   </style>
 </head>
 <body>
@@ -96,10 +120,16 @@
 
     <h2>Revenue &amp; CAC</h2>
     <p class="rev-hint">
-      Enter what you spent on Google Ads each month. CAC (cost to acquire a customer),
-      AOV (average order value), and the LTV:CAC ratio compute from the sale amounts
-      recorded on booked appointments — above 3:1 is healthy, below 1:1 loses money.
+      Ad spend syncs from Google Ads every night, so these figures match what Google
+      actually billed. Type over a month to override it; that month then stops syncing
+      until you switch it back. CAC (cost to acquire a customer), AOV (average order
+      value), and the LTV:CAC ratio compute from the sale amounts recorded on booked
+      appointments — above 3:1 is healthy, below 1:1 loses money.
     </p>
+    <div class="rev-sync">
+      <button type="button" data-region="rev-sync-btn">Sync from Google Ads</button>
+      <span data-region="rev-sync-status"></span>
+    </div>
     <div class="rev-card">
       <table class="rev-table">
         <thead>

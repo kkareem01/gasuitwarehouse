@@ -970,6 +970,246 @@ await testAsync('booking-create: 409 SLOT_TAKEN on double-book, 400 on bad email
 });
 
 // =========================================================================
+console.log('\ngoogle-ads.mjs + ad-spend sync');
+// =========================================================================
+
+const googleAds = await import('../lib/google-ads.mjs');
+
+const ADS_ENV = [
+  'GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET', 'GOOGLE_ADS_REFRESH_TOKEN',
+  'GOOGLE_ADS_DEVELOPER_TOKEN', 'GOOGLE_ADS_CUSTOMER_ID', 'GOOGLE_ADS_LOGIN_CUSTOMER_ID',
+];
+
+/* Must await `fn` before restoring: the code under test reads process.env
+   after its first await, so a synchronous finally would tear the env down
+   mid-call and the assertion would be testing the wrong thing. */
+async function withAdsEnv(values, fn) {
+  const saved = Object.fromEntries(ADS_ENV.map((k) => [k, process.env[k]]));
+  try {
+    for (const k of ADS_ENV) delete process.env[k];
+    for (const [k, v] of Object.entries(values)) process.env[k] = v;
+    googleAds.resetTokenCache();
+    return await fn();
+  } finally {
+    for (const k of ADS_ENV) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+    googleAds.resetTokenCache();
+  }
+}
+
+const FULL_ADS_ENV = {
+  GOOGLE_ADS_CLIENT_ID: 'cid.apps.googleusercontent.com',
+  GOOGLE_ADS_CLIENT_SECRET: 'secret',
+  GOOGLE_ADS_REFRESH_TOKEN: 'refresh',
+  GOOGLE_ADS_DEVELOPER_TOKEN: 'devtoken',
+  GOOGLE_ADS_CUSTOMER_ID: '532-289-6656',
+};
+
+test('microsToCents converts and rounds', () => {
+  assert.equal(googleAds.microsToCents(0), 0);
+  assert.equal(googleAds.microsToCents(1_000_000), 100);      // $1.00
+  assert.equal(googleAds.microsToCents(418_440_000), 41844);  // $418.44
+  assert.equal(googleAds.microsToCents(15_000), 2, 'rounds to the nearer cent');
+  assert.equal(googleAds.microsToCents(undefined), 0);
+});
+
+await testAsync('isConfigured requires every credential; customer id is normalized', async () => {
+  await withAdsEnv(FULL_ADS_ENV, () => {
+    assert.equal(googleAds.isConfigured(), true);
+    assert.equal(googleAds.readConfig().customerId, '5322896656', 'dashes stripped');
+  });
+  await withAdsEnv({ ...FULL_ADS_ENV, GOOGLE_ADS_REFRESH_TOKEN: '' }, () => {
+    assert.equal(googleAds.isConfigured(), false);
+  });
+  await withAdsEnv({}, () => assert.equal(googleAds.isConfigured(), false));
+});
+
+await testAsync('fetchMonthlySpend: NOT_CONFIGURED without credentials, no network call', async () => {
+  const realFetch = globalThis.fetch;
+  let called = 0;
+  globalThis.fetch = async () => { called++; throw new Error('should not be called'); };
+  try {
+    const res = await withAdsEnv({}, () => googleAds.fetchMonthlySpend());
+    assert.deepEqual(res, { ok: false, error: 'NOT_CONFIGURED' });
+    assert.equal(called, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await testAsync('fetchMonthlySpend: aggregates daily rows into months', async () => {
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, opts) => {
+    seen.push({ url: String(url), opts });
+    if (String(url).includes('oauth2.googleapis.com')) {
+      return new Response(JSON.stringify({ access_token: 'at-123', expires_in: 3600 }), { status: 200 });
+    }
+    // searchStream answers with an ARRAY of chunks, each holding results.
+    return new Response(JSON.stringify([
+      { results: [
+        { segments: { date: '2026-06-29' }, metrics: { costMicros: '10000000' } },  // $10
+        { segments: { date: '2026-06-30' }, metrics: { costMicros: '5500000' } },   // $5.50
+      ] },
+      { results: [
+        { segments: { date: '2026-07-01' }, metrics: { costMicros: '20000000' } },  // $20
+        { segments: { date: '2026-07-02' }, metrics: {} },                          // no cost key
+      ] },
+    ]), { status: 200 });
+  };
+  try {
+    const res = await withAdsEnv(FULL_ADS_ENV, () => googleAds.fetchMonthlySpend({ months: 3 }));
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.months, [
+      { month: '2026-07', amountCents: 2000 },
+      { month: '2026-06', amountCents: 1550 },
+    ], 'newest first, summed per month');
+
+    const adsCall = seen.find((s) => s.url.includes('googleads.googleapis.com'));
+    assert.match(adsCall.url, /\/customers\/5322896656\/googleAds:searchStream$/);
+    assert.equal(adsCall.opts.headers['developer-token'], 'devtoken');
+    assert.equal(adsCall.opts.headers.authorization, 'Bearer at-123');
+    assert.equal(
+      adsCall.opts.headers['login-customer-id'], undefined,
+      'header omitted when no manager account is configured'
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await testAsync('fetchMonthlySpend: surfaces a rejected refresh token', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 });
+  try {
+    const res = await withAdsEnv(FULL_ADS_ENV, () => googleAds.fetchMonthlySpend());
+    assert.deepEqual(res, { ok: false, error: 'REFRESH_TOKEN_REJECTED' });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await testAsync('fetchMonthlySpend: reports an API error status', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('oauth2')) {
+      return new Response(JSON.stringify({ access_token: 'at', expires_in: 3600 }), { status: 200 });
+    }
+    return new Response('{"error":{"message":"PERMISSION_DENIED"}}', { status: 403 });
+  };
+  try {
+    const res = await withAdsEnv(FULL_ADS_ENV, () => googleAds.fetchMonthlySpend());
+    assert.deepEqual(res, { ok: false, error: 'API_403' });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await testAsync('syncAdSpendMonths: writes auto months, never overwrites a manual one', async () => {
+  await migrate();
+  const db = getDb();
+  await db.execute('DELETE FROM ad_spend');
+
+  const { upsertAdSpend, listAdSpend, syncAdSpendMonths, releaseAdSpendToAuto } =
+    await import('../lib/sales-store.mjs');
+
+  // Owner typed May by hand; April came from a previous sync.
+  await upsertAdSpend('2026-05', 11700, { source: 'manual' });
+  await upsertAdSpend('2026-04', 25871, { source: 'auto' });
+
+  const first = await syncAdSpendMonths([
+    { month: '2026-05', amountCents: 31512 },   // manual → must be skipped
+    { month: '2026-04', amountCents: 25871 },   // same figure → unchanged
+    { month: '2026-06', amountCents: 36599 },   // brand new → written
+  ]);
+  assert.deepEqual(first.skipped, ['2026-05']);
+  assert.deepEqual(first.unchanged, ['2026-04']);
+  assert.deepEqual(first.updated, ['2026-06']);
+
+  const rows = Object.fromEntries((await listAdSpend()).map((r) => [r.month, r]));
+  assert.equal(rows['2026-05'].amountCents, 11700, 'hand-typed figure survived the sync');
+  assert.equal(rows['2026-05'].source, 'manual');
+  assert.equal(rows['2026-05'].syncedAt, null);
+  assert.equal(rows['2026-06'].amountCents, 36599);
+  assert.equal(rows['2026-06'].source, 'auto');
+  assert.ok(rows['2026-06'].syncedAt, 'auto rows carry a sync timestamp');
+  assert.ok(rows['2026-04'].syncedAt, 'unchanged auto rows still restamp synced_at');
+
+  // Releasing the pin lets the next sync correct it.
+  assert.equal((await releaseAdSpendToAuto('2026-05')).ok, true);
+  const second = await syncAdSpendMonths([{ month: '2026-05', amountCents: 31512 }]);
+  assert.deepEqual(second.updated, ['2026-05']);
+  const after = (await listAdSpend()).find((r) => r.month === '2026-05');
+  assert.equal(after.amountCents, 31512);
+  assert.equal(after.source, 'auto');
+
+  assert.equal((await releaseAdSpendToAuto('nope')).error, 'INVALID_MONTH');
+});
+
+await testAsync('syncAdSpendMonths: ignores malformed rows', async () => {
+  await migrate();
+  const db = getDb();
+  await db.execute('DELETE FROM ad_spend');
+  const { syncAdSpendMonths, listAdSpend } = await import('../lib/sales-store.mjs');
+
+  const result = await syncAdSpendMonths([
+    { month: '2026-13', amountCents: 100 },
+    { month: 'garbage', amountCents: 100 },
+    { month: '2026-08', amountCents: -5 },
+    { month: '2026-08', amountCents: 4200 },
+    null,
+  ]);
+  assert.deepEqual(result.updated, ['2026-08']);
+  assert.equal((await listAdSpend()).length, 1);
+});
+
+await testAsync('runSyncAdSpend: skips cleanly when Google Ads is not configured', async () => {
+  const { runSyncAdSpend } = await import('../lib/cron.mjs');
+  const res = await withAdsEnv({}, () => runSyncAdSpend());
+  assert.deepEqual(res, { ok: false, error: 'NOT_CONFIGURED' });
+});
+
+await testAsync('sync endpoint: 503 unconfigured, 200 with a real result payload', async () => {
+  const { handleAdminSyncAdSpend } = await import('../lib/handlers-sales.mjs');
+
+  const unconfigured = fakeRes();
+  await withAdsEnv({}, () => handleAdminSyncAdSpend(fakeReq({}), unconfigured));
+  assert.equal(unconfigured.out.status, 503);
+  assert.equal(unconfigured.out.body.error, 'NOT_CONFIGURED');
+
+  // An empty `skipped` array must NOT read as a failure.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('oauth2')) {
+      return new Response(JSON.stringify({ access_token: 'at', expires_in: 3600 }), { status: 200 });
+    }
+    return new Response(JSON.stringify([
+      { results: [{ segments: { date: '2026-09-01' }, metrics: { costMicros: '1000000' } }] },
+    ]), { status: 200 });
+  };
+  try {
+    const okRes = fakeRes();
+    await withAdsEnv(FULL_ADS_ENV, () => handleAdminSyncAdSpend(fakeReq({}), okRes));
+    assert.equal(okRes.out.status, 200);
+    assert.equal(okRes.out.body.ok, true);
+    assert.deepEqual(okRes.out.body.skipped, []);
+    assert.deepEqual(okRes.out.body.updated, ['2026-09']);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+await testAsync('sync endpoint: requires staff auth', async () => {
+  const { handleAdminSyncAdSpend } = await import('../lib/handlers-sales.mjs');
+  const res = fakeRes();
+  await handleAdminSyncAdSpend(fakeReq({}, { auth: false }), res);
+  assert.equal(res.out.status, 401);
+});
+
+// =========================================================================
 console.log('\nstaff-auth.mjs (password login + session cookie)');
 // =========================================================================
 

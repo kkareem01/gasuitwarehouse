@@ -9,6 +9,7 @@ import {
   handleCronNurtureDayOf,
   handleCronExpireCodes,
   handleCronRotateOffer,
+  handleCronSyncAdSpend,
 } from '../../lib/handlers.mjs';
 
 const HANDLERS = {
@@ -17,6 +18,7 @@ const HANDLERS = {
   'nurture-dayof': handleCronNurtureDayOf,
   'expire-codes':  handleCronExpireCodes,
   'rotate-offer':  handleCronRotateOffer,
+  'sync-ad-spend': handleCronSyncAdSpend,
 };
 
 export default async function (req, res) {

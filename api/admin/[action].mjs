@@ -34,6 +34,7 @@ import {
   handleAdminRecordBookingSale,
   handleAdminListAdSpend,
   handleAdminSetAdSpend,
+  handleAdminSyncAdSpend,
   handleAdminRevenueStats,
   handleAdsConversionsFeed,
 } from '../../lib/handlers-sales.mjs';
@@ -45,7 +46,7 @@ const KNOWN_ACTIONS = [
   'special-orders', 'special-order-create', 'special-order-edit',
   'special-order-status', 'special-order-delete', 'special-order-notify-arrived',
   'bookings', 'bookings-count', 'booking-create', 'booking-status', 'booking-edit', 'booking-delete',
-  'booking-sale', 'ad-spend', 'ad-spend-set', 'revenue-stats', 'ads-conversions',
+  'booking-sale', 'ad-spend', 'ad-spend-set', 'ad-spend-sync', 'revenue-stats', 'ads-conversions',
 ];
 
 export default async function (req, res) {
@@ -130,6 +131,9 @@ export default async function (req, res) {
   }
   if (action === 'ad-spend-set' && req.method === 'POST') {
     return handleAdminSetAdSpend(req, res);
+  }
+  if (action === 'ad-spend-sync' && req.method === 'POST') {
+    return handleAdminSyncAdSpend(req, res);
   }
   if (action === 'revenue-stats' && req.method === 'GET') {
     return handleAdminRevenueStats(req, res);
