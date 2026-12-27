@@ -11,6 +11,7 @@
   const panel = document.querySelector('[data-panel="today"]');
   let records = new Map(); // id -> { type, record }
   let loaded = false;
+  let requestId = 0;
 
   function section(title, items, emptyText) {
     if (!items.length && !emptyText) return '';
@@ -25,11 +26,14 @@
 
   async function load({ quiet = false } = {}) {
     if (quiet && UI.isBusy()) return;
+    requestId += 1;
+    const mine = requestId;
     const body = $r('today-body');
     if (!loaded) body.innerHTML = '<div class="rows"><div class="skeleton"></div><div class="skeleton"></div></div>';
     try {
       const v = await api('/api/admin/today', { silent: quiet });
-      if (quiet && UI.isBusy()) return;
+      // A slower, older answer must not undo what a newer one shows.
+      if (mine !== requestId || (quiet && UI.isBusy())) return;
       const lists = {
         today: tag('bookings', v.appointmentsToday),
         outcome: tag('bookings', v.needsOutcome),
@@ -46,7 +50,7 @@
         + section('Appointments tomorrow', lists.tomorrow, 'No appointments tomorrow.');
       loaded = true;
     } catch (e) {
-      if (quiet) return;
+      if (mine !== requestId || quiet) return;
       if (loaded) toast(e.message, { error: true });
       else body.innerHTML = `<div class="empty"><b>Could not load</b>${UI.esc(e.message)}<br><button type="button" class="btn" data-refresh>Try again</button></div>`;
     }

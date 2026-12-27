@@ -89,7 +89,7 @@
     renderRow,
     statusOf: (r) => r.orderStatus,
     withStatus: (orderStatus) => ({ orderStatus }),
-    saveStatus: (id, orderStatus) => api('/api/admin/special-order-status', { body: { id, orderStatus } }),
+    saveStatus: (id, orderStatus, { undo }) => api('/api/admin/special-order-status', { body: { id, orderStatus, undo } }),
     onEdit: open,
     onNotify: notify,
   });

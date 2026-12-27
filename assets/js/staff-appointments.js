@@ -154,6 +154,17 @@
       toast(amountCents === 0 ? 'Recorded: no purchase' : `Sale recorded: ${UI.money(amountCents)}`);
       refresh();
     },
+    async onDelete() {
+      const yes = await UI.confirmDialog({
+        title: `Remove ${UI.fullName(selling.customer) || 'this'}’s sale?`,
+        message: 'The appointment goes back to Booked, so you can pick what really happened.', confirm: 'Remove sale', danger: true,
+      });
+      if (!yes) return false;
+      await api('/api/admin/booking-sale', { body: { id: selling.id, amountCents: null } });
+      toast('Sale removed');
+      refresh();
+      return true;
+    },
   });
 
   function openSale(b) {
@@ -162,6 +173,7 @@
     f.amount.value = b.saleAmountCents == null ? '' : (b.saleAmountCents / 100).toFixed(2).replace(/\.00$/, '');
     f.notes.value = b.saleNotes || '';
     $r('sale-title').textContent = `Sale for ${UI.fullName(b.customer) || 'customer'}`;
+    $r('sale-dialog').querySelector('[data-delete]').hidden = b.saleAmountCents == null;
     saleSheet.open();
     f.amount.focus();
   }

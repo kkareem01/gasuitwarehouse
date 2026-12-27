@@ -856,7 +856,7 @@ await testAsync('sales pipeline: record sale (write-once time), conversion rows,
   const june = stats.find((m) => m.month === '2026-06');
   assert.equal(cur.bookingsCreated, 4);
   assert.equal(cur.gclidBookings, 1);
-  assert.equal(june.showed, 2, 'showed + closed, by appointment month');
+  assert.equal(june.showed, 4, 'both buyers, the one marked showed, and the $0 visit all came in');
   assert.equal(june.customers, 2, 'b1 ($450) and b2 ($150); the $0 no-buy is not a customer');
   assert.equal(june.revenueCents, 60000);
   assert.equal(june.aovCents, 30000);

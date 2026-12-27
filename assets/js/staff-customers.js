@@ -46,13 +46,15 @@
 
   function personHtml(c) {
     const group = (title, type) => (c[type].length ? `<h4>${title}</h4><ul class="history">${c[type].map((r) => historyItem(type, r)).join('')}</ul>` : '');
-    const contacts = Array.from({ length: Math.max(c.phones.length, c.emails.length) }, (_, i) => UI.contactHtml({ phone: c.phones[i], email: c.emails[i] }, c.name));
+    // A number given under another name says so, so nobody calls the wrong person.
+    const contacts = c.contacts.map((x) => `${x.name && x.name !== c.name ? `<p class="muted person__alias">Given as ${esc(x.name)}</p>` : ''}${UI.contactHtml(x, x.name || c.name)}`);
     return `
       <section class="person">
         <h3>${esc(c.name)}</h3>
         ${c.otherNames.length ? `<p class="muted">Also listed as ${esc(c.otherNames.join(', '))}</p>` : ''}
-        ${contacts.join('')}
+        ${contacts.join('') || UI.contactHtml({}, c.name)}
         ${c.emails.length ? `<p class="muted">${esc(c.emails.join(', '))}</p>` : ''}
+        ${c.sharesWith.length ? `<p class="muted">Same phone or email as ${esc(c.sharesWith.join(', '))}</p>` : ''}
         ${c.totalSpentCents ? `<p class="person__spent"><b>${UI.money(c.totalSpentCents)}</b> in recorded sales</p>` : ''}
         ${group('Appointments', 'bookings')}${group('Tailoring', 'intakes')}${group('Special orders', 'orders')}
       </section>`;

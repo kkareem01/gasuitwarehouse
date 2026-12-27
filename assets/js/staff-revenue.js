@@ -82,7 +82,22 @@
     return m.spendSyncedAt ? '' : '<span class="spend-tag">Not updated from Google yet</span>';
   }
 
+  /* What someone typed but hasn't saved yet, by month. */
+  function readDrafts() {
+    const forms = [...document.querySelectorAll('.spend.is-dirty')];
+    return new Map(forms.map((form) => [form.dataset.spend, form.elements.amount.value]));
+  }
+
+  function restoreDrafts(drafts) {
+    document.querySelectorAll('[data-spend]').forEach((form) => {
+      if (!drafts.has(form.dataset.spend)) return;
+      form.elements.amount.value = drafts.get(form.dataset.spend);
+      form.classList.add('is-dirty');
+    });
+  }
+
   function renderMonths(months) {
+    const drafts = readDrafts();
     const cell = (label, value) => `<td data-label="${label}">${orDash(value)}</td>`;
     $r('months').innerHTML = months.map((m) => `
       <tr>
@@ -103,6 +118,7 @@
         ${cell('Ad cost per customer', money(m.cacCents))}
         ${cell('Sales per $1 of ads', perAdDollar(m))}
       </tr>`).join('');
+    restoreDrafts(drafts);
   }
 
   async function load() {
@@ -125,9 +141,11 @@
     try {
       await api('/api/admin/ad-spend-set', { body });
       toast('Ad spend updated');
+      // Saved, so it is no longer a draft to keep.
+      btn.closest('.month-spend').querySelector('.spend').classList.remove('is-dirty');
       await load();
     } catch (e) {
-      toast(e.message, { error: true });
+      toast(SYNC_ERRORS[e.code] || e.message, { error: true });
       btn.disabled = false;
     }
   }

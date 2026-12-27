@@ -106,7 +106,7 @@
     renderRow,
     statusOf: (r) => r.tailorStatus,
     withStatus: (tailorStatus) => ({ tailorStatus }),
-    saveStatus: (id, tailorStatus) => api('/api/admin/intake-status', { body: { id, tailorStatus } }),
+    saveStatus: (id, tailorStatus, { undo }) => api('/api/admin/intake-status', { body: { id, tailorStatus, undo } }),
     onEdit: openEdit,
     onNotify: notify,
   });

@@ -15,6 +15,7 @@
     NO_CONTACT: 'There is no phone or email on file.',
     UNAUTHORIZED: 'You were signed out. Sign in, then try that again.',
     INVALID_AMOUNT: 'Enter a dollar amount between 0 and 50,000.',
+    HAS_SALE: 'This appointment has a sale. Tap the amount and remove the sale first.',
   };
 
   const ICON_PATHS = {
@@ -112,6 +113,7 @@
   // --- API -------------------------------------------------------------------
 
   let lastReached = new Date();
+  const REQUEST_TIMEOUT_MS = 25000; // forms stay locked while saving, so never wait forever
 
   /* A bar under the tabs while the server can't be reached, so nobody works
      from an old list without knowing it. */
@@ -129,12 +131,20 @@
     }
   }
 
+  // AbortSignal.timeout() is missing on iPads older than iPadOS 16.
+  function timeoutSignal(ms) {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  }
+
   /* Returns the parsed body, or throws an Error whose message staff can read. */
   async function api(path, { body, silent = false } = {}) {
     let res;
     try {
       res = await window.GASWStaff.adminFetch(path, {
         silent,
+        signal: timeoutSignal(REQUEST_TIMEOUT_MS),
         ...(body ? {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -151,7 +161,7 @@
     const detail = j.error === 'SEND_FAILED' ? (j.sms?.error || j.email?.error) : '';
     const text = ERROR_TEXT[j.error]
       || (/^[A-Z_]+$/.test(j.error || '') || !j.error ? 'Something went wrong. Try again.' : j.error);
-    throw new Error(detail ? `${text} ${detail}` : text);
+    throw Object.assign(new Error(detail ? `${text} ${detail}` : text), { code: j.error });
   }
 
   async function downloadCsv(path, name) {
@@ -271,9 +281,12 @@
     const form = dialog.querySelector('form');
     const saveBtn = form.querySelector('[type="submit"]');
     let dirty = false;
+    let busy = false;
     let opened = {};
 
+    // Closing mid-save would let the save finish on top of the next record.
     async function tryClose() {
+      if (busy) return;
       if (dirty && !(await confirmDialog({
         title: 'Discard your changes?', message: 'What you typed has not been saved.',
         confirm: 'Discard', cancel: 'Keep editing', danger: true,
@@ -282,7 +295,9 @@
     }
 
     async function run(btn, busyText, task) {
+      if (busy) return;
       const label = btn.textContent;
+      busy = true;
       btn.disabled = true;
       btn.textContent = busyText;
       setFormError(form, '');
@@ -291,6 +306,7 @@
       } catch (e) {
         setFormError(form, e.message);
       } finally {
+        busy = false;
         btn.disabled = false;
         btn.textContent = label;
       }
@@ -308,7 +324,7 @@
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog || e.target.closest('[data-close]')) tryClose();
       const del = e.target.closest('[data-delete]');
-      if (del) run(del, 'Deleting…', onDelete);
+      if (del) run(del, del.dataset.busyText || 'Deleting…', onDelete);
     });
     form.querySelectorAll('input[type="tel"]').forEach((input) => {
       input.addEventListener('blur', () => { input.value = fmtPhone(input.value); });

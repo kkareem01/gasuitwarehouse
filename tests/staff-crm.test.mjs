@@ -4,93 +4,12 @@
  * Run: npm test
  */
 
-import { test, before, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-const dir = await mkdtemp(join(tmpdir(), 'gasw-crm-'));
-process.env.TURSO_DATABASE_URL = `file:${join(dir, 'crm.db')}`;
-process.env.TURSO_AUTH_TOKEN = '';
-process.env.DRY_RUN_EMAIL = 'true';
-process.env.DRY_RUN_SMS = 'true';
-
-const { getDb, ensureBootstrapped } = await import('../lib/db.mjs');
-const store = await import('../lib/store.mjs');
-const orders = await import('../lib/special-orders-store.mjs');
-const { getTodayView, searchCustomers } = await import('../lib/staff-crm-store.mjs');
-const crmHandlers = await import('../lib/handlers-staff-crm.mjs');
-const handlers = await import('../lib/handlers.mjs');
-const { toCsv } = await import('../lib/csv.mjs');
-const { runNurtureT1 } = await import('../lib/cron.mjs');
-const ids = await import('../lib/id.mjs');
-
-const TODAY = '2030-05-15';
-
-function req(url, body, { auth = true } = {}) {
-  return {
-    method: body ? 'POST' : 'GET',
-    url,
-    headers: auth ? { authorization: `Bearer ${process.env.STAFF_TOKEN}` } : {},
-    socket: { remoteAddress: '127.0.0.1' },
-    body,
-  };
-}
-
-function res() {
-  const out = { status: 0, raw: '' };
-  return {
-    out,
-    get json() { return JSON.parse(out.raw); },
-    setHeader() {},
-    writeHead(status) { out.status = status; },
-    end(payload) { out.raw = payload || ''; },
-  };
-}
-
-async function call(handler, url, body, opts) {
-  const r = res();
-  await handler(req(url, body, opts), r);
-  return r;
-}
-
-let clock = 0;
-function booking(date, time, customer = {}, extra = {}) {
-  return store.createBooking({
-    audience: 'general',
-    customer: { firstName: 'Test', lastName: 'Person', phone: '(404) 555-0100', email: 't@example.com', ...customer },
-    answers: {},
-    slot: { date, time, durationMinutes: 30, tz: 'America/New_York' },
-    consent: true,
-    ...extra,
-  }, ids.newBookingId).then((r) => r.booking);
-}
-
-function intake(fields = {}) {
-  clock += 1;
-  return store.createIntake({
-    firstName: 'Maria', lastName: 'Lopez', phone: '(470) 555-1234', email: 'maria@example.com',
-    suitSize: '', suitColor: '', ticketNumber: 'T-4521', tailoringNotes: 'Hem',
-    needByDate: '2030-05-16', ...fields,
-  }, ids.newIntakeId).then((r) => r.intake);
-}
-
-function order(fields = {}) {
-  return orders.createSpecialOrder({
-    firstName: 'Maria', lastName: 'Lopez', phone: '(470) 555-1234', email: '',
-    itemType: 'suit', color: 'navy', size: '42R', needByDate: '', ...fields,
-  }, ids.newSpecialOrderId).then((r) => r.order ?? r.data ?? r);
-}
-
-before(async () => { await ensureBootstrapped(); });
-after(async () => { getDb().close(); await rm(dir, { recursive: true, force: true }); });
-
-async function wipe() {
-  for (const t of ['bookings', 'intakes', 'special_orders', 'nurture_sent']) {
-    await getDb().execute(`DELETE FROM ${t}`);
-  }
-}
+import {
+  TODAY, booking, call, crmHandlers, getDb, getTodayView, handlers, intake, order, orders, runNurtureT1,
+  searchCustomers, store, toCsv, wipe,
+} from './crm-helpers.mjs';
 
 test('intake search: phone in any format, ticket number, full name', async () => {
   await wipe();

@@ -338,6 +338,10 @@ dialog { color: var(--text); }
   padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
 }
 .sheet__foot .spacer { flex: 1; }
+@media (max-width: 360px) {
+  .sheet__foot { padding-left: 12px; padding-right: 12px; }
+  .sheet__foot .btn { padding-left: 9px; padding-right: 9px; }
+}
 .field { display: grid; gap: 6px; font-size: 15px; font-weight: 600; min-width: 0; }
 .field small { font-size: 14px; font-weight: 400; color: var(--text-2); }
 .field > input, .field > select, .field > textarea { font-weight: 400; }
@@ -409,6 +413,8 @@ dialog { color: var(--text); }
 .person + .person { margin-top: 14px; }
 .person:last-child { border-bottom: 0; }
 .person h3 { font-size: 18px; }
+/* The space of its own keeps it with the contact below, not the one above. */
+.person__alias { margin: 10px 0 0; }
 .person__spent { margin: 4px 0; font-size: 15px; color: var(--text-2); }
 .person__spent b { color: var(--text); }
 .person h4 { margin: 12px 0 6px; font-size: 14px; font-weight: 600; color: var(--text-2); }

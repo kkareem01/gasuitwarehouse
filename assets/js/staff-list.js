@@ -194,20 +194,20 @@
       }
     }
 
-    async function changeStatus(record, next, { undoable = true } = {}) {
+    async function changeStatus(record, next, { undo = false } = {}) {
       const prev = cfg.statusOf(record);
       const label = cfg.statuses.find((s) => s.value === next)?.label;
       try {
-        await cfg.saveStatus(record.id, next);
+        await cfg.saveStatus(record.id, next, { undo });
       } catch (e) {
         toast(e.message, { error: true });
         load({ quiet: true });
         return false;
       }
-      const canUndo = undoable && cfg.statuses.some((s) => s.value === prev);
+      const canUndo = !undo && cfg.statuses.some((s) => s.value === prev);
       toast(`${UI.fullName(record.customer || record) || 'Record'}: ${label}`, canUndo ? {
         action: 'Undo',
-        onAction: () => changeStatus({ ...record, ...cfg.withStatus(next) }, prev, { undoable: false }),
+        onAction: () => changeStatus({ ...record, ...cfg.withStatus(next) }, prev, { undo: true }),
       } : {});
       await load();
       flash(body, record.id);
