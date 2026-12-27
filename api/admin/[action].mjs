@@ -25,6 +25,7 @@ import {
   handleAdminEditBooking,
   handleAdminDeleteBooking,
 } from '../../lib/handlers.mjs';
+import { handleAdminToday, handleAdminCustomerSearch } from '../../lib/handlers-staff-crm.mjs';
 import {
   handleStaffLogin,
   handleStaffLogout,
@@ -41,6 +42,7 @@ import {
 
 const KNOWN_ACTIONS = [
   'login', 'logout', 'session',
+  'today', 'customer-search',
   'lookup-code', 'redeem', 'funnel-stats',
   'intakes', 'intake-status', 'intake-edit', 'intake-delete', 'intake-notify-ready',
   'special-orders', 'special-order-create', 'special-order-edit',
@@ -63,6 +65,12 @@ export default async function (req, res) {
     return handleStaffSession(req, res);
   }
 
+  if (action === 'today' && req.method === 'GET') {
+    return handleAdminToday(req, res);
+  }
+  if (action === 'customer-search' && req.method === 'GET') {
+    return handleAdminCustomerSearch(req, res);
+  }
   if (action === 'lookup-code' && req.method === 'GET') {
     return handleAdminLookupCode(req, res);
   }

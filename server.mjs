@@ -56,6 +56,7 @@ import {
   handleAdminEditBooking,
   handleAdminDeleteBooking,
 } from './lib/handlers.mjs';
+import { handleAdminToday, handleAdminCustomerSearch } from './lib/handlers-staff-crm.mjs';
 import {
   handleStaffLogin,
   handleStaffLogout,
@@ -92,6 +93,7 @@ const MIME = {
   '.ttf':  'font/ttf',
   '.txt':  'text/plain; charset=utf-8',
   '.pdf':  'application/pdf',
+  '.webmanifest': 'application/manifest+json',
 };
 
 async function readBody(req, limit = 64 * 1024) {
@@ -189,6 +191,8 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && path === '/api/admin/logout')       return handleStaffLogout(req, res);
       if (req.method === 'GET'  && path === '/api/admin/session')      return handleStaffSession(req, res);
 
+      if (req.method === 'GET'  && path === '/api/admin/today')           return handleAdminToday(req, res);
+      if (req.method === 'GET'  && path === '/api/admin/customer-search') return handleAdminCustomerSearch(req, res);
       if (req.method === 'GET'  && path === '/api/admin/lookup-code')  return handleAdminLookupCode(req, res);
       if (req.method === 'POST' && path === '/api/admin/redeem')       return handleAdminRedeem(req, res);
       if (req.method === 'GET'  && path === '/api/admin/funnel-stats') return handleAdminFunnelStats(req, res);
