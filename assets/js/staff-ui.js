@@ -410,17 +410,24 @@
       </nav>
       <div class="offline" data-region="offline" role="status" hidden></div>`;
     if (document.body.dataset.page) setActiveTab(document.body.dataset.page);
+    // The bar has no size until sign-in is checked, and changes on rotation.
+    new ResizeObserver(centerActiveTab).observe(host.querySelector('.tabs'));
   }
 
   function setActiveTab(id) {
     document.querySelectorAll('.tab').forEach((tab) => {
       const active = tab.dataset.tab === id;
-      if (active) {
-        tab.setAttribute('aria-current', 'page');
-        const bar = tab.parentElement;
-        bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
-      } else tab.removeAttribute('aria-current');
+      if (active) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
     });
+    centerActiveTab();
+  }
+
+  function centerActiveTab() {
+    const tab = document.querySelector('.tab[aria-current]');
+    if (!tab) return;
+    const bar = tab.parentElement;
+    bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
   }
 
   function setBadge(count) {
