@@ -81,7 +81,7 @@
   const list = L.createList({
     view: 'special-orders', endpoint: '/api/admin/special-orders', key: 'orders', noun: 'orders', csvName: 'special-orders',
     statuses: STATUSES, firstStatus: 'pending',
-    searchHint: 'Search name, phone or item',
+    searchHint: 'Name, phone or item',
     columns: ['Customer', 'Contact', 'Item', 'Need by', ['Status', 'Notify']],
     renderRow,
     statusOf: (r) => r.orderStatus,

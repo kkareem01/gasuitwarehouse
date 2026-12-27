@@ -17,11 +17,24 @@
     </select>`;
   }
 
-  function whenHtml(ymd, { time = '', pastWord = 'overdue', done = false } = {}) {
+  /* Need-by date for tailoring and orders. */
+  function whenHtml(ymd, { done = false } = {}) {
     if (!ymd) return '<div class="when"><span>No date set</span></div>';
     const days = UI.daysUntil(ymd);
-    const tone = done || (days < 0 && pastWord !== 'overdue') ? '' : days < 0 ? 'overdue' : days <= (pastWord === 'overdue' ? 3 : 1) ? 'urgent' : '';
-    return `<div class="when"><b>${UI.fmtDate(ymd)}${time ? `<span class="when__sep">, </span><br>${UI.fmtTime(time)}` : ''}</b>${done ? '' : `<span class="${tone}">${UI.relativeDay(days, pastWord)}</span>`}</div>`;
+    const tone = days < 0 ? 'overdue' : days <= 3 ? 'urgent' : '';
+    return `<div class="when"><b>${UI.fmtDate(ymd)}</b>${done ? '' : `<span class="${tone}">${UI.relativeDay(days, 'overdue')}</span>`}</div>`;
+  }
+
+  /* Appointments: time first and large. `short` drops the date where the
+     section heading already says which day it is. */
+  function leadTimeHtml(slot, { short = false, needsOutcome = false } = {}) {
+    if (!slot?.date) return '<div class="when"><span>No date set</span></div>';
+    const days = UI.daysUntil(slot.date);
+    const [clock, half] = UI.fmtTime(slot.time).split(' ');
+    const day = short && days >= 0 ? '' : `<span class="when__day">${UI.fmtDate(slot.date)}</span>`;
+    const hint = needsOutcome ? '<span class="urgent">Came in?</span>'
+      : day ? `<span>${UI.relativeDay(days, 'ago')}</span>` : '';
+    return `<div class="when when--lead"><b class="when__time">${esc(clock)}<small>${esc(half || '')}</small></b>${day}${hint}</div>`;
   }
 
   function urgencyClass(ymd, done) {
@@ -47,7 +60,7 @@
     }
     if (!ready) return '<div></div>';
     if (!hasContact) return '<span class="muted">No phone or email to notify</span>';
-    return `<button type="button" class="btn btn-primary" data-notify="${esc(id)}">${esc(label)}</button>`;
+    return `<button type="button" class="btn btn-strong" data-notify="${esc(id)}">${esc(label)}</button>`;
   }
 
   /* Confirm, send, and report which channels worked. Resolves true if sent. */
@@ -81,6 +94,7 @@
    * @param {string} cfg.view       panel id, e.g. 'intakes'
    * @param {string} cfg.endpoint   list URL
    * @param {string} cfg.key        response property holding the rows
+   * @param {string} cfg.headClass  optional class for the desktop heading row
    * @param {Array}  cfg.statuses   [{ value, label, tone }]
    * @param {string} cfg.firstStatus status selected on load
    * @param {string[]} cfg.columns  desktop column headings (5; last may be a pair)
@@ -96,7 +110,8 @@
       <div class="pills" role="group" aria-label="Filter by status">
         ${[...cfg.statuses, { value: 'all', label: 'All' }].map((s) => `<button type="button" class="pill" data-pill="${s.value}" aria-pressed="${s.value === state.status}">${esc(s.label)}<span class="pill__n" data-count="${s.value}"></span></button>`).join('')}
       </div>
-      <input type="search" class="toolbar__search" placeholder="${esc(cfg.searchHint)}" aria-label="${esc(cfg.searchHint)}" enterkeyhint="search" autocomplete="off" />
+      <input type="search" class="toolbar__search" placeholder="${esc(cfg.searchHint)}" aria-label="Search ${esc(cfg.noun)} by ${esc(cfg.searchHint.toLowerCase())}" enterkeyhint="search" autocomplete="off" />`;
+    $r('list-actions', panel).innerHTML = `
       <button type="button" class="btn btn-icon btn-quiet" data-refresh aria-label="Refresh" title="Refresh">${icon('refresh')}</button>
       <button type="button" class="btn btn-icon btn-quiet" data-csv aria-label="Download as spreadsheet" title="Download as spreadsheet">${icon('download')}</button>`;
     const body = $r('list', panel);
@@ -111,7 +126,7 @@
 
     function render(hasMore) {
       const { records, search, status } = state;
-      const head = `<div class="rows-head" aria-hidden="true">${cfg.columns.map((c) => (Array.isArray(c)
+      const head = `<div class="rows-head ${cfg.headClass || ''}" aria-hidden="true">${cfg.columns.map((c) => (Array.isArray(c)
         ? `<span class="rows-head--split">${c.map((x) => `<span>${esc(x)}</span>`).join('')}</span>` : `<span>${esc(c)}</span>`)).join('')}</div>`;
       const note = search ? `<p class="list-note" role="status">${records.length}${hasMore ? '+' : ''} found for “${esc(search)}” in all statuses</p>` : '';
       if (!records.length) {
@@ -212,5 +227,5 @@
     return { load, changeStatus };
   }
 
-  window.GASWList = { createList, statusSelect, whenHtml, urgencyClass, whoHtml, noticeHtml, sendNotice };
+  window.GASWList = { createList, statusSelect, whenHtml, leadTimeHtml, urgencyClass, whoHtml, noticeHtml, sendNotice };
 })();

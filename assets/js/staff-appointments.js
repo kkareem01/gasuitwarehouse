@@ -7,9 +7,9 @@
   const { $r, esc, api, toast } = UI;
 
   const STATUSES = [
-    { value: 'new', label: 'Booked', tone: 'red' },
-    { value: 'no_show', label: 'No-show', tone: 'amber' },
-    { value: 'showed', label: 'Showed', tone: 'blue' },
+    { value: 'new', label: 'Booked', tone: 'blue' },
+    { value: 'no_show', label: 'No-show', tone: 'red' },
+    { value: 'showed', label: 'Showed', tone: 'grey' },
     { value: 'closed', label: 'Closed', tone: 'green' },
   ];
   const TYPES = {
@@ -42,20 +42,22 @@
     return rows.length ? `<dl>${rows.join('')}</dl>` : '';
   }
 
+  /* Nothing to sell before the day of the visit, or after a no-show. */
   function saleHtml(b) {
     const cents = b.saleAmountCents;
+    if (cents == null && (UI.daysUntil(b.slot?.date) > 0 || b.staffStatus === 'no_show')) return '';
     const label = cents == null ? 'Add sale' : cents === 0 ? 'No purchase' : UI.money(cents);
     const spoken = cents == null ? 'Add sale' : `Sale: ${label}. Edit`;
     return `<button type="button" class="btn" data-sale="${esc(b.id)}" aria-label="${esc(spoken)} for ${esc(UI.fullName(b.customer))}">${esc(label)}</button>`;
   }
 
-  function renderRow(b) {
-    const past = UI.daysUntil(b.slot?.date) < 0;
+  function renderRow(b, { mixed } = {}) {
+    const needsOutcome = b.staffStatus === 'new' && UI.daysUntil(b.slot?.date) < 0;
     return `
-      <li class="row ${b.staffStatus === 'new' && past ? 'is-new' : ''}">
-        ${L.whoHtml({ id: b.id, name: UI.fullName(b.customer), contact: b.customer || {}, meta: `Booked ${UI.fmtStamp(b.createdAt)}` })}
+      <li class="row row--appt ${needsOutcome ? 'is-urgent' : ''}">
+        ${L.leadTimeHtml(b.slot, { short: mixed, needsOutcome })}
+        ${L.whoHtml({ id: b.id, name: UI.fullName(b.customer), contact: b.customer || {}, meta: `Added ${UI.fmtStamp(b.createdAt)}` })}
         <div class="what"><div class="what__title">${esc(typeOf(b))}</div>${detailsHtml(b)}</div>
-        ${L.whenHtml(b.slot?.date, { time: b.slot?.time, pastWord: 'ago' })}
         <div class="controls">
           ${L.statusSelect({ id: b.id, status: b.staffStatus, statuses: STATUSES, label: UI.fullName(b.customer) })}
           ${saleHtml(b)}
@@ -166,8 +168,9 @@
   const list = L.createList({
     view: 'appointments', endpoint: '/api/admin/bookings', key: 'bookings', noun: 'appointments', csvName: 'appointments',
     statuses: STATUSES, firstStatus: 'new',
-    searchHint: 'Search name, phone or email',
-    columns: ['Customer', 'Contact', 'Appointment', 'Date and time', ['Status', 'Sale']],
+    searchHint: 'Name, phone or email',
+    headClass: 'rows-head--appt',
+    columns: ['Time', 'Customer', 'Contact', 'Appointment', ['Status', 'Sale']],
     renderRow,
     statusOf: (b) => b.staffStatus,
     withStatus: (staffStatus) => ({ staffStatus }),
