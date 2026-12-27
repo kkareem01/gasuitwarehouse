@@ -150,6 +150,12 @@
       ...extra,
     });
 
+    // A search looks through every status, so "All" is what's really showing.
+    function markPill() {
+      const shown = state.search ? 'all' : state.status;
+      panel.querySelectorAll('[data-pill]').forEach((p) => p.setAttribute('aria-pressed', String(p.dataset.pill === shown)));
+    }
+
     function render() {
       const { records, search, status, hasMore } = state;
       const head = `<div class="rows-head ${cfg.headClass || ''}" aria-hidden="true">${cfg.columns.map((c) => (Array.isArray(c)
@@ -215,9 +221,10 @@
       const hit = (sel) => e.target.closest(sel);
       const pill = hit('[data-pill]');
       if (pill) {
-        panel.querySelectorAll('[data-pill]').forEach((p) => p.setAttribute('aria-pressed', String(p === pill)));
+        clearTimeout(debounce);
         panel.querySelector('.toolbar__search').value = '';
         state = { ...state, status: pill.dataset.pill, search: '', limit: PAGE_SIZE };
+        markPill();
         load();
       } else if (hit('[data-refresh]')) load();
       else if (hit('[data-csv]')) UI.downloadCsv(`${cfg.endpoint}?${params({ format: 'csv' })}`, cfg.csvName);
@@ -242,6 +249,7 @@
       clearTimeout(debounce);
       debounce = setTimeout(() => {
         state = { ...state, search: e.target.value.trim(), limit: PAGE_SIZE };
+        markPill();
         load();
       }, 250);
     });

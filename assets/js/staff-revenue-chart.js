@@ -72,7 +72,9 @@
 
   /** @param {Array} months oldest first, with label and short */
   function render(host, months) {
-    if (!months.some((m) => m.revenueCents || m.spendCents)) {
+    const empty = !months.some((m) => m.revenueCents || m.spendCents);
+    document.querySelector('.legend').hidden = empty;
+    if (empty) {
       host.innerHTML = '<p class="quiet-line">Recorded sales and ad spend will appear here.</p>';
       return;
     }

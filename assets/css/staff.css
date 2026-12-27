@@ -326,6 +326,7 @@ dialog { color: var(--text); }
 @keyframes slide-in { from { opacity: 0; translate: 32px 0; } }
 .sheet::backdrop { background: rgba(5, 9, 18, 0.72); }
 .sheet__form { display: flex; flex-direction: column; height: 100%; margin: 0; }
+.sheet h2:focus { outline: none; }
 .sheet__head {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: calc(10px + env(safe-area-inset-top)) 10px 10px 18px; border-bottom: 1px solid var(--line);

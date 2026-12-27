@@ -322,6 +322,8 @@
         opened = read();
         setFormError(form, '');
         dialog.showModal();
+        // Start on the title: no keyboard popping up, no ring around Close.
+        form.querySelector('h2').focus();
         form.querySelector('.sheet__body').scrollTop = 0;
       },
     };
